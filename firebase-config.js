@@ -1,4 +1,4 @@
-.FIREBASE_CONFIG = {
+window.FIREBASE_CONFIG = {
   apiKey: "AIzaSyCTGiqTkGZ_ZR6QwGtV4lfBB6ns3l_gs84",
   authDomain: "doorway-tally.firebaseapp.com",
   databaseURL: "https://doorway-tally-default-rtdb.firebaseio.com",
