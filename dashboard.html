@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Doorway Dashboard</title>
+<style>
+:root{--bg:#f3f5f6;--surface:#fff;--fg:#14201f;--muted:#5c6b6a;--line:#d8dfe0;--in:#0f7a5c;--in-bg:#dff3ec;--out:#b4452f;--out-bg:#f9e4de;--lamp:#a86a00;--lamp-bg:#fbefd2;--btn:#14201f;--btn-fg:#fff;--off:#8a9696}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1516;--surface:#182022;--fg:#e8eeee;--muted:#93a2a1;--line:#2a3537;--in:#4fd1a5;--in-bg:#12332a;--out:#ff8f78;--out-bg:#3a1f19;--lamp:#f2b84b;--lamp-bg:#3a2b0d;--btn:#e8eeee;--btn-fg:#0f1516;--off:#6b7a7a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+main{max-width:1000px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{font-size:1.4rem;margin:0}
+button{font:inherit;font-weight:600;min-height:42px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer;padding:0 14px}
+button.primary{background:var(--btn);color:var(--btn-fg);border:0}
+button:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+.who{display:flex;align-items:center;gap:10px;font-size:.85rem;color:var(--muted);min-width:0}
+.who span{overflow-wrap:anywhere}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.s{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.s b{display:block;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.s span{font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.snap{aspect-ratio:4/3;background:#000;display:grid;place-items:center;color:#9aa;font-size:.85rem}
+.snap img{width:100%;height:100%;object-fit:contain;display:block}
+.body{padding:12px;display:flex;flex-direction:column;gap:10px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.name{font-weight:700;font-size:1.05rem;overflow-wrap:anywhere}
+.pill{font-size:.75rem;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--muted);white-space:nowrap}
+.pill.on{background:var(--in-bg);color:var(--in)}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.n{border-radius:10px;padding:6px 8px}
+.n b{display:block;font-size:.65rem;letter-spacing:.08em;text-transform:uppercase}
+.n span{font-size:1.7rem;font-weight:700;font-variant-numeric:tabular-nums}
+.n.in{background:var(--in-bg);color:var(--in)}.n.out{background:var(--out-bg);color:var(--out)}.n.now{border:1px solid var(--line)}
+.meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.85rem;color:var(--muted)}
+.lamp{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--fg)}
+.lamp i{width:12px;height:12px;border-radius:50%;background:var(--line);display:inline-block}
+.lamp.on i{background:var(--lamp);box-shadow:0 0 0 4px var(--lamp-bg)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.acts button{min-height:38px;font-size:.85rem}
+.note{color:var(--muted);font-size:.9rem;margin:0}
+.err{color:var(--out)}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:20px;text-align:center}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Doorway Dashboard</h1>
+    <div class="who"><span id="who"></span><button id="signBtn" class="primary" type="button">Sign in with Google</button></div>
+  </header>
+
+  <p class="note err" id="err" hidden></p>
+  <p class="note" id="setup" hidden>Dashboard is not set up yet. Fill in firebase-config.js with your Firebase settings, then reload.</p>
+
+  <section class="summary" id="summary" hidden>
+    <div class="s"><b>Cameras online</b><span id="sOnline">0</span></div>
+    <div class="s"><b>Entered</b><span id="sIn">0</span></div>
+    <div class="s"><b>Exited</b><span id="sOut">0</span></div>
+    <div class="s"><b>In rooms now</b><span id="sNow">0</span></div>
+    <div class="s"><b>Lights on</b><span id="sLit">0</span></div>
+  </section>
+  <p class="note" id="sumNote" hidden>Totals cover online cameras only.</p>
+
+  <section class="grid" id="grid"></section>
+  <div class="empty" id="empty" hidden>No cameras yet. Open camera.html on a phone, tap Start camera, and sign in with this same Google account.</div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var auth=null,db=null,base=null,offset=0,cams={},snaps={},cards={},refs=[];
+  var STALE=20000;
+
+  function showErr(t){var e=$('err');e.textContent=t||'';e.hidden=!t}
+  function cfgOk(){
+    var c=window.FIREBASE_CONFIG;
+    return !!(c&&c.apiKey&&c.databaseURL&&String(c.apiKey).indexOf('PASTE')<0&&String(c.databaseURL).indexOf('PASTE')<0);
+  }
+  function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+  function clock(ts){return new Date(ts).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'})}
+  function isOnline(c){return !!(c&&c.online&&c.ts&&(Date.now()+offset-c.ts)<STALE)}
+
+  function makeCard(id){
+    var c=el('article','card'),snap=el('div','snap','Waiting for snapshot…'),body=el('div','body');
+    var top=el('div','top'),name=el('div','name'),pill=el('span','pill','Offline');top.append(name,pill);
+    var nums=el('div','nums');
+    var nIn=el('div','n in'),nOut=el('div','n out'),nNow=el('div','n now');
+    var vIn=el('span',null,'0'),vOut=el('span',null,'0'),vNow=el('span',null,'0');
+    nIn.append(el('b',null,'In'),vIn);nOut.append(el('b',null,'Out'),vOut);nNow.append(el('b',null,'Inside'),vNow);
+    nums.append(nIn,nOut,nNow);
+    var meta=el('div','meta'),lamp=el('span','lamp'),dot=el('i'),lt=el('span',null,'Lights: unknown');lamp.append(dot,lt);
+    var seen=el('span',null,'');meta.append(lamp,seen);
+    var acts=el('div','acts'),rb=el('button',null,'Reset counts'),xb=el('button',null,'Remove');rb.type='button';xb.type='button';
+    acts.append(rb,xb);
+    body.append(top,nums,meta,acts);c.append(snap,body);
+    rb.onclick=function(){
+      db.ref(base+'/cmds/'+id).set(firebase.database.ServerValue.TIMESTAMP).catch(function(e){showErr('Reset failed: '+e.message)});
+      rb.textContent='Reset sent';setTimeout(function(){rb.textContent='Reset counts'},2000);
+    };
+    var armed=false,tm=null;
+    xb.onclick=function(){
+      if(!armed){armed=true;xb.textContent='Tap again to remove';tm=setTimeout(function(){armed=false;xb.textContent='Remove'},4000);return}
+      clearTimeout(tm);
+      db.ref(base+'/cameras/'+id).remove();db.ref(base+'/snaps/'+id).remove();db.ref(base+'/cmds/'+id).remove();
+    };
+    return {root:c,snap:snap,img:null,name:name,pill:pill,vIn:vIn,vOut:vOut,vNow:vNow,lamp:lamp,lt:lt,seen:seen};
+  }
+  function setImg(k,data){
+    if(typeof data!=='string'||data.indexOf('data:image/jpeg;base64,')!==0)return;
+    if(!k.img){k.snap.textContent='';k.img=document.createElement('img');k.img.alt='Latest camera snapshot';k.snap.appendChild(k.img)}
+    k.img.src=data;
+  }
+  function paint(){
+    var ids=Object.keys(cams),on=0,tin=0,tout=0,tnow=0,lit=0;
+    ids.forEach(function(id){
+      var c=cams[id]||{},k=cards[id];
+      if(!k){k=cards[id]=makeCard(id);$('grid').appendChild(k.root);if(snaps[id])setImg(k,snaps[id])}
+      var o=isOnline(c);
+      k.name.textContent=c.name||'Camera';
+      k.pill.textContent=o?(c.running?'Live':'Online'):'Offline';k.pill.className='pill'+(o?' on':'');
+      k.vIn.textContent=c.in||0;k.vOut.textContent=c.out||0;k.vNow.textContent=c.inside||0;
+      k.lamp.className='lamp'+(c.lit?' on':'');k.lt.textContent=c.running?(c.lit?'Lights on':'Lights off'):'Lights: unknown';
+      k.seen.textContent=c.ts?(o?'Updated '+clock(c.ts-offset):'Last seen '+clock(c.ts-offset)):'';
+      k.root.style.opacity=o?'1':'.6';
+      if(o){on++;tin+=c.in||0;tout+=c.out||0;tnow+=c.inside||0;if(c.running&&c.lit)lit++}
+    });
+    Object.keys(cards).forEach(function(id){if(!cams[id]){cards[id].root.remove();delete cards[id]}});
+    $('sOnline').textContent=on;$('sIn').textContent=tin;$('sOut').textContent=tout;$('sNow').textContent=tnow;$('sLit').textContent=lit;
+    $('empty').hidden=ids.length>0;
+  }
+
+  function detach(){refs.forEach(function(r){r.off()});refs=[];cams={};snaps={};Object.keys(cards).forEach(function(id){cards[id].root.remove()});cards={}}
+  function attach(u){
+    base='users/'+u.uid;
+    var cr=db.ref(base+'/cameras'),sr=db.ref(base+'/snaps'),off=db.ref('.info/serverTimeOffset');
+    refs=[cr,sr,off];
+    off.on('value',function(s){offset=s.val()||0});
+    cr.on('value',function(s){cams=s.val()||{};paint()},function(e){showErr('Could not read cameras: '+e.message)});
+    function onSnap(s){snaps[s.key]=s.val();if(cards[s.key])setImg(cards[s.key],s.val())}
+    sr.on('child_added',onSnap);sr.on('child_changed',onSnap);
+    sr.on('child_removed',function(s){delete snaps[s.key]});
+  }
+
+  if(!cfgOk()){$('setup').hidden=false;$('signBtn').disabled=true;return}
+  try{
+    firebase.initializeApp(window.FIREBASE_CONFIG);
+    auth=firebase.auth();db=firebase.database();
+  }catch(e){showErr('Firebase could not start: '+e.message);return}
+
+  auth.onAuthStateChanged(function(u){
+    detach();
+    if(u){
+      $('who').textContent=u.email||'Signed in';$('signBtn').textContent='Sign out';$('signBtn').className='';
+      $('summary').hidden=false;$('sumNote').hidden=false;attach(u);paint();
+    }else{
+      $('who').textContent='';$('signBtn').textContent='Sign in with Google';$('signBtn').className='primary';
+      $('summary').hidden=true;$('sumNote').hidden=true;$('empty').hidden=true;
+    }
+  });
+  $('signBtn').onclick=function(){
+    showErr('');
+    if(auth.currentUser){auth.signOut();return}
+    auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(function(e){
+      showErr(e.code==='auth/unauthorized-domain'?'Add affanthanzeem123.github.io to Authorized domains in Firebase Authentication settings.':'Sign-in failed: '+(e.message||e.code)+'. Use Chrome or Safari, not an in-app browser.');
+    });
+  };
+  setInterval(paint,5000);
+})();
+</script>
+</body>
+  </html>
