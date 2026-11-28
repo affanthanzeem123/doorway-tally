@@ -18,4 +18,327 @@ h2{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mu
 .counts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .c{border-radius:14px;padding:10px;min-width:0}
 .c b{display:block;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase}
-.c span{font-size:2.4rem;font-weight:700;font-variant-numeric:
+.c span{font-size:2.4rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.in{background:var(--in-bg);color:var(--in)}.out{background:var(--out-bg);color:var(--out)}.now{background:var(--surface);border:1px solid var(--line)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.lights{display:flex;align-items:center;gap:10px;font-weight:600}
+.dot{width:16px;height:16px;border-radius:50%;background:var(--line)}
+.lights.on .dot{background:var(--lamp);box-shadow:0 0 0 5px var(--lamp-bg)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;font-weight:600;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer;padding:0 10px}
+button.primary{background:var(--btn);color:var(--btn-fg);border:0}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+label{font-size:.85rem;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+input[type=number],input[type=text],select{font:inherit;padding:8px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--fg);width:100%;min-height:40px}
+input[type=range]{width:100%}
+.note{color:var(--muted);font-size:.85rem;margin:0;overflow-wrap:anywhere}
+.err{color:var(--out)}
+.ok{color:var(--in)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Doorway Camera</h1>
+
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="hint" id="hint">Tap Start camera, then allow camera access.</div>
+  </div>
+
+  <div class="counts">
+    <div class="c in"><b>Entered</b><span id="nIn">0</span></div>
+    <div class="c out"><b>Exited</b><span id="nOut">0</span></div>
+    <div class="c now"><b>In room</b><span id="nNow">0</span></div>
+  </div>
+
+  <div class="panel">
+    <h2>Dashboard sync</h2>
+    <label>Camera name
+      <input type="text" id="camName" maxlength="40" value="Camera 1"></label>
+    <div class="row">
+      <label>Snapshot to dashboard
+        <select id="snapEvery">
+          <option value="5">Every 5 s</option>
+          <option value="10">Every 10 s</option>
+          <option value="30">Every 30 s</option>
+          <option value="60">Every 60 s</option>
+          <option value="0">Off</option>
+        </select></label>
+      <div style="display:flex;align-items:flex-end"><button style="width:100%" id="signBtn" type="button">Sign in with Google</button></div>
+    </div>
+    <p class="note" id="syncMsg">Sign in with the same Google account on the dashboard to see this camera there.</p>
+  </div>
+
+  <div class="panel">
+    <div class="lights" id="lights"><span class="dot"></span><span id="lText">Lights: unknown</span></div>
+    <label>Brightness now: <span id="bVal">0</span> &nbsp;·&nbsp; threshold: <span id="tVal">90</span>
+      <input type="range" id="thr" min="5" max="250" value="90"></label>
+    <div class="row">
+      <button id="calOn" type="button">Lights are ON now</button>
+      <button id="calOff" type="button">Lights are OFF now</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="row">
+      <button class="primary" id="start" type="button">Start camera</button>
+      <button id="setLine" type="button" disabled>Set door line</button>
+    </div>
+    <div class="row">
+      <button id="flip" type="button">Direction: ↓ / → is IN</button>
+      <label>People already inside
+        <input type="number" id="inside" min="0" step="1" inputmode="numeric" value="0"></label>
+    </div>
+    <button id="reset" type="button">Reset counts</button>
+    <p class="note err" id="err" hidden></p>
+    <p class="note">Put the phone high above the door. Tap Set door line and tap both ends of the doorway. Keep the screen on and the phone plugged in.</p>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var KEY='doorway-camera-v2';
+  var S={in:0,out:0,inside:0,flip:false,thr:90,onVal:null,offVal:null,line:null,name:'Camera 1',camId:null,snapEvery:10,lastCmd:null};
+  try{var r=localStorage.getItem(KEY);if(r)Object.assign(S,JSON.parse(r))}catch(e){}
+  if(!S.camId){S.camId='c'+Math.random().toString(36).slice(2,8);}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+  save();
+
+  var video=$('video'),cv=$('overlay'),ctx=cv.getContext('2d');
+  var model=null,running=false,vw=0,vh=0,tracks=[],nextId=1,frame=0;
+  var settingLine=false,pts=[],lastBright=0;
+  var small=document.createElement('canvas');small.width=32;small.height=24;
+  var sctx=small.getContext('2d',{willReadFrequently:true});
+
+  function showErr(t){var e=$('err');e.textContent=t||'';e.hidden=!t}
+  function hint(t){$('hint').textContent=t;$('hint').hidden=!t}
+  function inRoom(){return Math.max(0,(+S.inside||0)+S.in-S.out)}
+
+  function render(){
+    $('nIn').textContent=S.in;$('nOut').textContent=S.out;$('nNow').textContent=inRoom();
+    $('inside').value=S.inside;$('thr').value=S.thr;$('tVal').textContent=Math.round(S.thr);
+    $('camName').value=S.name;$('snapEvery').value=String(S.snapEvery);
+    $('flip').textContent='Direction: '+(S.flip?'↑ / ← is IN':'↓ / → is IN');
+  }
+  function lightsUI(){
+    var on=lastBright>S.thr;
+    $('lights').className='lights'+(on?' on':'');
+    $('lText').textContent=running?(on?'Lights are ON':'Lights are OFF'):'Lights: unknown';
+    $('bVal').textContent=Math.round(lastBright);
+  }
+
+  /* ---------- Firebase sync ---------- */
+  var sync={ok:false,auth:null,db:null,user:null,camRef:null,snapRef:null,cmdRef:null,hb:null,lastSnap:0};
+  function cfgOk(){
+    var c=window.FIREBASE_CONFIG;
+    return !!(c&&c.apiKey&&c.databaseURL&&String(c.apiKey).indexOf('PASTE')<0&&String(c.databaseURL).indexOf('PASTE')<0);
+  }
+  function setSyncMsg(t,cls){var m=$('syncMsg');m.textContent=t;m.className='note'+(cls?' '+cls:'')}
+  function pushState(){
+    if(!sync.camRef)return;
+    sync.camRef.update({
+      name:S.name,in:S.in,out:S.out,inside:inRoom(),lit:lastBright>S.thr,brightness:Math.round(lastBright),
+      running:running,online:true,ts:firebase.database.ServerValue.TIMESTAMP
+    }).catch(function(){setSyncMsg('Could not write to the database. Check the rules and config.','err')});
+  }
+  function pushSnap(){
+    if(!sync.snapRef||!running||!S.snapEvery||!vw)return;
+    var now=Date.now();
+    if(now-sync.lastSnap<S.snapEvery*1000-300)return;
+    sync.lastSnap=now;
+    try{
+      var c=document.createElement('canvas');c.width=320;c.height=Math.round(320*vh/vw);
+      var x=c.getContext('2d');x.drawImage(video,0,0,c.width,c.height);x.drawImage(cv,0,0,c.width,c.height);
+      sync.snapRef.set(c.toDataURL('image/jpeg',0.55)).catch(function(){});
+    }catch(e){}
+  }
+  function startSync(u){
+    var base='users/'+u.uid;
+    sync.camRef=sync.db.ref(base+'/cameras/'+S.camId);
+    sync.snapRef=sync.db.ref(base+'/snaps/'+S.camId);
+    sync.cmdRef=sync.db.ref(base+'/cmds/'+S.camId);
+    sync.camRef.onDisconnect().update({online:false});
+    sync.cmdRef.on('value',function(s){
+      var v=s.val();
+      if(v&&S.lastCmd!=null&&v!==S.lastCmd){S.in=0;S.out=0;tracks=[];render();pushState()}
+      S.lastCmd=v||S.lastCmd||0;save();
+    });
+    pushState();
+    clearInterval(sync.hb);
+    sync.hb=setInterval(function(){pushState();pushSnap()},5000);
+    setSyncMsg('Synced as '+(u.email||'your account')+'. Open dashboard.html and sign in with the same account.','ok');
+    $('signBtn').textContent='Sign out';
+  }
+  function stopSync(){
+    clearInterval(sync.hb);
+    if(sync.cmdRef)sync.cmdRef.off();
+    sync.camRef=sync.snapRef=sync.cmdRef=null;
+    $('signBtn').textContent='Sign in with Google';
+    setSyncMsg('Sign in with the same Google account on the dashboard to see this camera there.');
+  }
+  if(cfgOk()){
+    try{
+      firebase.initializeApp(window.FIREBASE_CONFIG);
+      sync.auth=firebase.auth();sync.db=firebase.database();sync.ok=true;
+      sync.auth.onAuthStateChanged(function(u){sync.user=u;if(u)startSync(u);else stopSync()});
+    }catch(e){setSyncMsg('Firebase could not start: '+e.message,'err')}
+  }else{
+    $('signBtn').disabled=true;
+    setSyncMsg('Dashboard sync is off. Fill in firebase-config.js to turn it on. Counting still works.');
+  }
+  $('signBtn').onclick=function(){
+    if(!sync.ok)return;
+    if(sync.user){
+      if(sync.camRef)sync.camRef.update({online:false}).catch(function(){});
+      sync.auth.signOut();
+    }else{
+      sync.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(function(e){
+        setSyncMsg(e.code==='auth/unauthorized-domain'?'Add affanthanzeem123.github.io to Authorized domains in Firebase Authentication settings.':'Sign-in failed: '+(e.message||e.code)+'. Use Chrome or Safari, not an in-app browser.','err');
+      });
+    }
+  };
+
+  /* ---------- controls ---------- */
+  $('inside').onchange=function(){S.inside=Math.max(0,parseInt(this.value,10)||0);save();render();pushState()};
+  $('thr').oninput=function(){S.thr=+this.value;save();render();lightsUI()};
+  $('flip').onclick=function(){S.flip=!S.flip;save();render()};
+  $('reset').onclick=function(){S.in=0;S.out=0;tracks=[];save();render();pushState()};
+  $('calOn').onclick=function(){S.onVal=lastBright;autoThr()};
+  $('calOff').onclick=function(){S.offVal=lastBright;autoThr()};
+  $('camName').onchange=function(){S.name=(this.value||'Camera').trim().slice(0,40)||'Camera';save();render();pushState()};
+  $('snapEvery').onchange=function(){S.snapEvery=parseInt(this.value,10)||0;save()};
+  function autoThr(){
+    if(S.onVal!=null&&S.offVal!=null&&Math.abs(S.onVal-S.offVal)>5)S.thr=(S.onVal+S.offVal)/2;
+    save();render();lightsUI();pushState();
+  }
+
+  $('start').onclick=async function(){
+    showErr('');
+    if(running)return;
+    this.disabled=true;
+    try{
+      hint('Loading person detector…');
+      if(!window.cocoSsd)throw new Error('The detector script did not load. Check your internet connection.');
+      model=await cocoSsd.load({base:'lite_mobilenet_v2'});
+      hint('Opening camera…');
+      var stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:720}},audio:false});
+      video.srcObject=stream;await video.play();
+      vw=video.videoWidth;vh=video.videoHeight;cv.width=vw;cv.height=vh;
+      $('stage').style.aspectRatio=vw+' / '+vh;
+      try{if(navigator.wakeLock)await navigator.wakeLock.request('screen')}catch(e){}
+      if(!S.line||S.line.w!==vw)S.line={x1:0,y1:vh/2,x2:vw,y2:vh/2,w:vw};
+      running=true;$('setLine').disabled=false;this.textContent='Camera running';
+      hint('Tap "Set door line" and tap two points across the doorway.');
+      setTimeout(function(){hint('')},6000);
+      loop();setInterval(brightness,500);pushState();
+    }catch(e){
+      this.disabled=false;hint('');
+      showErr(e&&e.name==='NotAllowedError'?'Camera permission was denied. Allow it in your browser settings and try again.':'Could not start: '+(e&&e.message?e.message:e));
+    }
+  };
+
+  $('setLine').onclick=function(){settingLine=true;pts=[];hint('Tap the first end of the door line.')};
+  $('stage').addEventListener('click',function(ev){
+    if(!settingLine)return;
+    var b=cv.getBoundingClientRect(),sc=Math.min(b.width/vw,b.height/vh);
+    var ox=(b.width-vw*sc)/2,oy=(b.height-vh*sc)/2;
+    var x=(ev.clientX-b.left-ox)/sc,y=(ev.clientY-b.top-oy)/sc;
+    pts.push({x:Math.max(0,Math.min(vw,x)),y:Math.max(0,Math.min(vh,y))});
+    if(pts.length===1)hint('Now tap the other end.');
+    else{S.line={x1:pts[0].x,y1:pts[0].y,x2:pts[1].x,y2:pts[1].y,w:vw};settingLine=false;tracks=[];save();hint('Line set.');setTimeout(function(){hint('')},1500)}
+  });
+
+  var wasLit=null;
+  function brightness(){
+    if(!running)return;
+    sctx.drawImage(video,0,0,32,24);
+    var d=sctx.getImageData(0,0,32,24).data,s=0;
+    for(var i=0;i<d.length;i+=4)s+=0.2126*d[i]+0.7152*d[i+1]+0.0722*d[i+2];
+    var v=s/(d.length/4);
+    lastBright=lastBright?lastBright*0.6+v*0.4:v;
+    lightsUI();
+    var lit=lastBright>S.thr;
+    if(wasLit!==null&&lit!==wasLit)pushState();
+    wasLit=lit;
+  }
+
+  function signedDist(x,y){
+    var L=S.line,dx=L.x2-L.x1,dy=L.y2-L.y1,len=Math.hypot(dx,dy)||1;
+    return (dx*(y-L.y1)-dy*(x-L.x1))/len;
+  }
+
+  function update(dets){
+    frame++;
+    var eps=Math.max(6,vw*0.015),maxd=vw*0.25,used={},changed=false;
+    dets.forEach(function(p){
+      var cx=p.bbox[0]+p.bbox[2]/2,cy=p.bbox[1]+p.bbox[3]/2,best=null,bd=maxd;
+      tracks.forEach(function(t){
+        if(used[t.id])return;
+        var d=Math.hypot(t.x-cx,t.y-cy);
+        if(d<bd){bd=d;best=t}
+      });
+      var d0=signedDist(cx,cy);
+      if(best){
+        used[best.id]=1;best.x=cx;best.y=cy;best.seen=frame;best.box=p.bbox;
+        if(Math.abs(d0)>eps){
+          var side=d0>0?1:-1;
+          if(best.side&&side!==best.side){
+            var entering=(side>0)!==S.flip;
+            if(entering)S.in++;else S.out++;
+            changed=true;best.flash=frame;
+          }
+          best.side=side;
+        }
+      }else{
+        var t={id:nextId++,x:cx,y:cy,seen:frame,box:p.bbox,side:Math.abs(d0)>eps?(d0>0?1:-1):0};
+        used[t.id]=1;tracks.push(t);
+      }
+    });
+    tracks=tracks.filter(function(t){return frame-t.seen<20});
+    if(changed){save();render();pushState()}
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,vw,vh);
+    var L=S.line;
+    if(L){
+      ctx.strokeStyle='#ffd23f';ctx.lineWidth=Math.max(3,vw/200);
+      ctx.beginPath();ctx.moveTo(L.x1,L.y1);ctx.lineTo(L.x2,L.y2);ctx.stroke();
+      var mx=(L.x1+L.x2)/2,my=(L.y1+L.y2)/2,dx=L.x2-L.x1,dy=L.y2-L.y1,len=Math.hypot(dx,dy)||1;
+      var ax=mx+(-dy/len)*(S.flip?-1:1)*40,ay=my+(dx/len)*(S.flip?-1:1)*40;
+      ctx.beginPath();ctx.moveTo(mx,my);ctx.lineTo(ax,ay);ctx.stroke();
+      ctx.fillStyle='#ffd23f';ctx.font=Math.round(vw/28)+'px system-ui';ctx.fillText('IN',ax+6,ay+6);
+    }
+    tracks.forEach(function(t){
+      if(frame-t.seen>2)return;
+      ctx.strokeStyle=(t.flash&&frame-t.flash<10)?'#4fd1a5':'#ffffff';ctx.lineWidth=Math.max(2,vw/320);
+      ctx.strokeRect(t.box[0],t.box[1],t.box[2],t.box[3]);
+    });
+    pts.forEach(function(p){ctx.fillStyle='#ffd23f';ctx.beginPath();ctx.arc(p.x,p.y,8,0,7);ctx.fill()});
+  }
+
+  async function loop(){
+    if(!running)return;
+    try{
+      var preds=await model.detect(video,10,0.45);
+      update(preds.filter(function(p){return p.class==='person'&&p.score>0.5}));
+      draw();
+    }catch(e){}
+    requestAnimationFrame(loop);
+  }
+
+  render();lightsUI();
+})();
+</script>
+</body>
+  </html>
